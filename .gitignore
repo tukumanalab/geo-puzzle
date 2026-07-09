@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+.DS_Store
+npm-debug.log*
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+.claude/
+__pycache__/
+
+# 生成データ（CI で生成）
+public/data/
+.cache/

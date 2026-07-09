@@ -1,0 +1,76 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# ビルド対象の都道府県コード（スペース区切りで追加）
+env:
+  PREFECTURES: "13 19"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Install Python dependencies
+        run: pip install numpy Pillow
+
+      - name: Install Japanese font (ピース裏面の名前彫刻に必要)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+
+      - name: Cache generated data
+        id: cache-data
+        uses: actions/cache@v4
+        with:
+          path: |
+            public/data
+            .cache
+          key: data-${{ env.PREFECTURES }}-${{ hashFiles('scripts/**', 'config/**') }}
+
+      - name: Generate puzzle data
+        if: steps.cache-data.outputs.cache-hit != 'true'
+        run: |
+          for pref in $PREFECTURES; do
+            npm run generate -- "$pref"
+          done
+
+      - name: Build
+        run: npm run build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out/
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
