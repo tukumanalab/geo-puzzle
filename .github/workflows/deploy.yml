@@ -7,7 +7,7 @@ on:
 
 # ビルド対象の都道府県コード（スペース区切りで追加）
 env:
-  PREFECTURES: "13 19"
+  PREFECTURES: "08 09 10 11 12 13 14 19"
 
 permissions:
   contents: read

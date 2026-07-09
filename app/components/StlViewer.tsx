@@ -29,7 +29,7 @@ export default function StlViewer({ url, color }: Props) {
       const h = mount.clientHeight;
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x111827);
+      scene.background = new THREE.Color(0xf3f4f6);
 
       const camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 10000);
       const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -121,16 +121,16 @@ export default function StlViewer({ url, color }: Props) {
     <div className="relative w-full h-full">
       <div ref={mountRef} className="w-full h-full" />
       {!loaded && !error && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-900 text-gray-300 gap-3">
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-100 text-gray-600 gap-3">
           <span className="text-sm">読み込み中... {progress}%</span>
-          <div className="w-48 h-1.5 bg-gray-700 rounded-full overflow-hidden">
+          <div className="w-48 h-1.5 bg-gray-300 rounded-full overflow-hidden">
             <div className="h-full bg-blue-500 rounded-full transition-all" style={{ width: `${progress}%` }} />
           </div>
           <span className="text-xs text-gray-500">ファイルサイズが大きいため時間がかかることがあります</span>
         </div>
       )}
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center bg-gray-900 text-red-400 text-sm">
+        <div className="absolute inset-0 flex items-center justify-center bg-gray-100 text-red-500 text-sm">
           読み込みエラー
         </div>
       )}

@@ -138,10 +138,13 @@ async function main() {
   for (const feat of geojson.features) {
     const code = feat.properties.N03_007;
     if (!code || excluded.has(code) || !isMunicipality(code)) continue;
-    const name = feat.properties.N03_004 ?? feat.properties.N03_005;
+    // 政令指定都市では N03_004 = 市名、N03_005 = 区名（N03-2024 以降）
+    const wardName = feat.properties.N03_005;
+    const name = wardName ?? feat.properties.N03_004;
     if (!name) continue; // コード付きでも名称のない領域は除外
     prefName = prefName || (feat.properties.N03_001 ?? '');
-    const gun = feat.properties.N03_003 ?? '';
+    // グループ表示用: 政令市の区は市名、郡部の町村は郡名
+    const gun = wardName ? (feat.properties.N03_004 ?? '') : (feat.properties.N03_003 ?? '');
 
     if (!grouped.has(code)) grouped.set(code, { rings: [], name, gun });
     const geom = feat.geometry;
