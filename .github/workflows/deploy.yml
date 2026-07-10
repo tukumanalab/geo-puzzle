@@ -52,7 +52,7 @@ jobs:
           key: data-${{ env.PREFECTURES }}-${{ hashFiles('scripts/**', 'config/**') }}
 
       - name: Generate puzzle data
-        if: steps.cache-data.outputs.cache-hit != 'true'
+        if: github.event_name == 'workflow_dispatch' && steps.cache-data.outputs.cache-hit != 'true'
         run: |
           for pref in $PREFECTURES; do
             npm run generate -- "$pref"
