@@ -56,7 +56,9 @@ def pick_zoom_dec(bbox, layout, detail_mm):
             break
         z -= 1
     mpp = 156543.03 * layout['cos_center'] / (2**z)
-    dec = max(1, round(ground_m / mpp))
+    # ceil: セルサイズが必ず目標解像度以上になるようにする（round だと
+    # 目標より細かい側に丸まった県だけ STL が 4 倍になる）
+    dec = max(1, math.ceil(ground_m / mpp - 1e-9))
     return z, dec, mpp
 
 # ── タイル読み込み ─────────────────────────────────────────────────────────
@@ -346,27 +348,56 @@ def build_walls(bbox, values, base_z, dec, layout, z_scale):
 
 # ── 底面メッシュ ──────────────────────────────────────────────────────────
 def build_bottom(bbox, values, base_z, dec, layout, z_scale, text_mask=None):
+    """底面は平坦なので、行ごとに同じ高さが続く区間を 1 枚のクワッドに統合する。
+
+    テキスト彫刻部分（bz_txt）と背景（bz_bg）は高さが異なるため別の区間になる。
+    """
     rows, cols = values.shape
     wx, wy, _ = world_grid(bbox, values, layout, z_scale)
     bz_bg  = np.float32(base_z)
     bz_txt = np.float32(base_z + ENGRAVE_DEPTH)
 
-    R, C = np.meshgrid(np.arange(0, rows-dec, dec), np.arange(0, cols-dec, dec), indexing='ij')
-    R2 = np.minimum(R + dec, rows-1)
-    C2 = np.minimum(C + dec, cols-1)
+    r_idx = np.arange(0, rows - dec, dec)
+    c_idx = np.arange(0, cols - dec, dec)
+    R, C = np.meshgrid(r_idx, c_idx, indexing='ij')
+    R2 = np.minimum(R + dec, rows - 1)
+    C2 = np.minimum(C + dec, cols - 1)
 
-    v00 = values[R,C]; v10 = values[R2,C]; v01 = values[R,C2]; v11 = values[R2,C2]
-    m = ~(np.isnan(v00) & np.isnan(v10) & np.isnan(v01) & np.isnan(v11))
-    R=R[m]; C=C[m]; R2=R2[m]; C2=C2[m]
-
+    v00 = values[R, C]; v10 = values[R2, C]; v01 = values[R, C2]; v11 = values[R2, C2]
+    active = ~(np.isnan(v00) & np.isnan(v10) & np.isnan(v01) & np.isnan(v11))
     if text_mask is not None:
-        bz_cell = np.where(text_mask[R // dec, C // dec], bz_txt, bz_bg).astype(np.float32)
+        is_txt = text_mask[R // dec, C // dec]
     else:
-        bz_cell = np.full(len(R), bz_bg, dtype=np.float32)
+        is_txt = np.zeros_like(active)
 
-    def xyz_bot(r, c): return np.stack([wx[r,c], wy[r,c], bz_cell], axis=1).astype(np.float32)
-    A=xyz_bot(R,C); B=xyz_bot(R2,C); C_=xyz_bot(R,C2); D=xyz_bot(R2,C2)
+    # 区間 ID: 非アクティブ=0 / 背景=1 / テキスト=2。行内の値変化で区間を切る。
+    state = np.where(active, np.where(is_txt, 2, 1), 0).astype(np.int8)
 
+    quads = []  # (x0, x1, y0, y1, z)
+    for ri in range(state.shape[0]):
+        row = state[ri]
+        change = np.where(np.diff(row) != 0)[0] + 1
+        bounds = np.concatenate([[0], change, [len(row)]])
+        r = r_idx[ri]
+        r2 = min(r + dec, rows - 1)
+        y0 = wy[r2, 0]; y1 = wy[r, 0]  # wy は北が大きい（行番号が増えると減る）
+        for b0, b1 in zip(bounds[:-1], bounds[1:]):
+            s = row[b0]
+            if s == 0:
+                continue
+            c = c_idx[b0]
+            c2 = min(c_idx[b1 - 1] + dec, cols - 1)
+            z = bz_txt if s == 2 else bz_bg
+            quads.append((wx[0, c], wx[0, c2], y0, y1, z))
+
+    if not quads:
+        return np.zeros(0, dtype=pc.STL_TRI)
+    q = np.array(quads, dtype=np.float32)
+    x0, x1, y0, y1, z = q[:, 0], q[:, 1], q[:, 2], q[:, 3], q[:, 4]
+    A  = np.stack([x0, y1, z], axis=1)  # 北西
+    B  = np.stack([x0, y0, z], axis=1)  # 南西
+    C_ = np.stack([x1, y1, z], axis=1)  # 北東
+    D  = np.stack([x1, y0, z], axis=1)  # 南東
     t1 = pc.make_tris(A, B, C_)
     t2 = pc.make_tris(B, D, C_)
     tris = np.concatenate([t1, t2])

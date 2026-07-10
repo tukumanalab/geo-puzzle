@@ -119,59 +119,40 @@ def masks_to_stl(frame_mask, pocket_mask, ridge_mask, x_min, g_y_min, g_h, path)
 
     normal_pocket = pocket_mask & ~ridge_mask  # floor at BASE_HEIGHT
 
-    # ── bottom face (z=0) : frame + pocket ─────────────────────────────
-    bot_mask = frame_mask | pocket_mask
-    R, C = np.where(bot_mask)
-    n = len(R)
-    x0 = (x_min + C * PX_SIZE).astype(np.float32)
-    x1 = x0 + np.float32(PX_SIZE)
-    y0 = (g_y_min + (h - R - 1) * PX_SIZE).astype(np.float32)
-    y1 = y0 + np.float32(PX_SIZE)
-    z_b = np.full(n, z0, np.float32)
-    A2 = np.stack([x0, y0, z_b], axis=1); B2 = np.stack([x1, y0, z_b], axis=1)
-    C2 = np.stack([x0, y1, z_b], axis=1); D2 = np.stack([x1, y1, z_b], axis=1)
-    t = pc.make_tris(A2, C2, B2); t['n'] = (0, 0, -1); tris.append(t)
-    t = pc.make_tris(B2, C2, D2); t['n'] = (0, 0, -1); tris.append(t)
+    def flat_face(mask, z, up):
+        """水平面を生成する。行ごとに連続ピクセルを 1 枚のクワッドに統合する。"""
+        quads = []  # (x0, x1, y0, y1)
+        for r in np.where(mask.any(axis=1))[0]:
+            row = mask[r]
+            d = np.diff(row.astype(np.int8))
+            starts = np.where(d == 1)[0] + 1
+            ends = np.where(d == -1)[0] + 1
+            starts = ([0] if row[0] else []) + list(starts)
+            ends = list(ends) + ([len(row)] if row[-1] else [])
+            y0 = g_y_min + (h - r - 1) * PX_SIZE
+            for c0, c1 in zip(starts, ends):
+                quads.append((x_min + c0 * PX_SIZE, x_min + c1 * PX_SIZE,
+                              y0, y0 + PX_SIZE))
+        if not quads:
+            return []
+        q = np.array(quads, dtype=np.float32)
+        x0, x1, y0, y1 = q[:, 0], q[:, 1], q[:, 2], q[:, 3]
+        zc = np.full(len(q), z, np.float32)
+        A = np.stack([x0, y0, zc], axis=1); B = np.stack([x1, y0, zc], axis=1)
+        C_ = np.stack([x0, y1, zc], axis=1); D = np.stack([x1, y1, zc], axis=1)
+        if up:
+            t1 = pc.make_tris(A, B, C_); t2 = pc.make_tris(B, D, C_)
+            t1['n'] = (0, 0, 1); t2['n'] = (0, 0, 1)
+        else:
+            t1 = pc.make_tris(A, C_, B); t2 = pc.make_tris(B, C_, D)
+            t1['n'] = (0, 0, -1); t2['n'] = (0, 0, -1)
+        return [t1, t2]
 
-    # ── top face of frame (z=FRAME_THICK) ──────────────────────────────
-    R, C = np.where(frame_mask)
-    n = len(R)
-    x0 = (x_min + C * PX_SIZE).astype(np.float32)
-    x1 = x0 + np.float32(PX_SIZE)
-    y0 = (g_y_min + (h - R - 1) * PX_SIZE).astype(np.float32)
-    y1 = y0 + np.float32(PX_SIZE)
-    z_t = np.full(n, zT, np.float32)
-    A = np.stack([x0, y0, z_t], axis=1); B = np.stack([x1, y0, z_t], axis=1)
-    C_ = np.stack([x0, y1, z_t], axis=1); D = np.stack([x1, y1, z_t], axis=1)
-    t = pc.make_tris(A, B, C_); t['n'] = (0, 0, 1); tris.append(t)
-    t = pc.make_tris(B, D, C_); t['n'] = (0, 0, 1); tris.append(t)
-
-    # ── top face of normal pocket (z=BASE_HEIGHT) ──────────────────────
-    R, C = np.where(normal_pocket)
-    n = len(R)
-    x0 = (x_min + C * PX_SIZE).astype(np.float32)
-    x1 = x0 + np.float32(PX_SIZE)
-    y0 = (g_y_min + (h - R - 1) * PX_SIZE).astype(np.float32)
-    y1 = y0 + np.float32(PX_SIZE)
-    z_p = np.full(n, zB, np.float32)
-    A = np.stack([x0, y0, z_p], axis=1); B = np.stack([x1, y0, z_p], axis=1)
-    C_ = np.stack([x0, y1, z_p], axis=1); D = np.stack([x1, y1, z_p], axis=1)
-    t = pc.make_tris(A, B, C_); t['n'] = (0, 0, 1); tris.append(t)
-    t = pc.make_tris(B, D, C_); t['n'] = (0, 0, 1); tris.append(t)
-
-    # ── top face of ridge (z=BASE_HEIGHT + RIDGE_HEIGHT) ───────────────
-    R, C = np.where(ridge_mask)
-    n = len(R)
-    if n > 0:
-        x0 = (x_min + C * PX_SIZE).astype(np.float32)
-        x1 = x0 + np.float32(PX_SIZE)
-        y0 = (g_y_min + (h - R - 1) * PX_SIZE).astype(np.float32)
-        y1 = y0 + np.float32(PX_SIZE)
-        z_r = np.full(n, zR, np.float32)
-        A = np.stack([x0, y0, z_r], axis=1); B = np.stack([x1, y0, z_r], axis=1)
-        C_ = np.stack([x0, y1, z_r], axis=1); D = np.stack([x1, y1, z_r], axis=1)
-        t = pc.make_tris(A, B, C_); t['n'] = (0, 0, 1); tris.append(t)
-        t = pc.make_tris(B, D, C_); t['n'] = (0, 0, 1); tris.append(t)
+    # bottom (z=0): frame + pocket / top: frame (zT), pocket (zB), ridge (zR)
+    tris.extend(flat_face(frame_mask | pocket_mask, z0, up=False))
+    tris.extend(flat_face(frame_mask, zT, up=True))
+    tris.extend(flat_face(normal_pocket, zB, up=True))
+    tris.extend(flat_face(ridge_mask, zR, up=True))
 
     # ── walls ───────────────────────────────────────────────────────────
     def walls_for_frame(dr, dc):
