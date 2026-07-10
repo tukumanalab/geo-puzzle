@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { BASE_PATH, colorForIndex } from '../../../lib/constants';
+import { BASE_PATH, PIECE_COLOR } from '../../../lib/constants';
 import { prefByCode } from '../../../lib/prefectures';
 import type { FrameInfo, MunicipalityInfo, PrefManifest } from '../../../lib/types';
 
@@ -13,20 +13,19 @@ const README_TXT =
   '行政界データ: 国土交通省 国土数値情報（行政区域データ）N03\n' +
   '本データは上記データを加工して作成したものです。\n';
 
-interface Municipality extends MunicipalityInfo { color: string; }
-interface Group { label: string; municipalities: Municipality[]; }
+interface Group { label: string; municipalities: MunicipalityInfo[]; }
 
 // 市区町村コードの 3 桁目で 区 / 市 / 町村 に自動グループ化する
 function buildGroups(manifest: PrefManifest): Group[] {
-  const groups = new Map<string, Municipality[]>();
-  manifest.municipalities.forEach((m, i) => {
+  const groups = new Map<string, MunicipalityInfo[]>();
+  manifest.municipalities.forEach((m) => {
     const kind = m.code[2];
     let label: string;
     if (kind === '1') label = m.gun || '特別区';       // 政令市の区 or 東京特別区
     else if (kind === '2') label = '市';
     else label = '町村';
     if (!groups.has(label)) groups.set(label, []);
-    groups.get(label)!.push({ ...m, color: colorForIndex(i) });
+    groups.get(label)!.push(m);
   });
   return [...groups.entries()].map(([label, municipalities]) => ({ label, municipalities }));
 }
@@ -70,7 +69,7 @@ export default function PrefClient({ code }: { code: string }) {
     });
   }
 
-  async function buildAndDownloadZip(municipalities: Municipality[], zipName: string, key: string) {
+  async function buildAndDownloadZip(municipalities: MunicipalityInfo[], zipName: string, key: string) {
     setZippingKey(key);
     try {
       const JSZip = (await import('jszip')).default;
@@ -155,7 +154,7 @@ export default function PrefClient({ code }: { code: string }) {
                           onChange={() => toggleExclude(m.code)}
                           className="w-4 h-4 flex-shrink-0 accent-emerald-500 cursor-pointer"
                         />
-                        <span className="w-1 h-8 rounded-full flex-shrink-0" style={{ background: m.color }} />
+                        <span className="w-1 h-8 rounded-full flex-shrink-0" style={{ background: PIECE_COLOR }} />
                         <div className={excluded.has(m.code) ? 'opacity-40' : ''}>
                           <span className="font-semibold">{m.name}</span>
                           <span className="ml-2 text-gray-500 text-sm">{m.code}</span>
@@ -163,7 +162,7 @@ export default function PrefClient({ code }: { code: string }) {
                       </div>
                       <div className="flex items-center gap-4 flex-shrink-0">
                         <button
-                          onClick={() => setPreview({ file: `${m.code}.stl`, name: m.name, color: m.color })}
+                          onClick={() => setPreview({ file: `${m.code}.stl`, name: m.name, color: PIECE_COLOR })}
                           className="text-sm text-gray-600 hover:text-gray-900 transition-colors"
                         >
                           プレビュー
@@ -171,7 +170,7 @@ export default function PrefClient({ code }: { code: string }) {
                         <a
                           href={`${BASE_PATH}/data/${code}/stl/${m.code}.stl`}
                           download={`${m.code}_${m.name}.stl`}
-                          className="bg-blue-600 hover:bg-blue-500 transition-colors px-3 py-1.5 rounded text-sm font-medium"
+                          className="bg-emerald-600 hover:bg-emerald-500 text-white transition-colors px-3 py-1.5 rounded text-sm font-medium"
                         >
                           ダウンロード
                         </a>
@@ -218,7 +217,7 @@ export default function PrefClient({ code }: { code: string }) {
                     <a
                       href={`${BASE_PATH}/data/${code}/stl/${f.file}`}
                       download={f.file}
-                      className="bg-blue-600 hover:bg-blue-500 transition-colors px-3 py-1.5 rounded text-sm font-medium"
+                      className="bg-emerald-600 hover:bg-emerald-500 text-white transition-colors px-3 py-1.5 rounded text-sm font-medium"
                     >
                       ダウンロード
                     </a>
